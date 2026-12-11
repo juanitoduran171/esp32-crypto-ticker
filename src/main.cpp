@@ -22,7 +22,11 @@
 
 // ============================ Ajustes generales ============================
 static const char*    AP_NAME            = "CryptoTicker";
-static const uint32_t REFRESH_MS         = 60000;   // cada cuánto se piden precios
+// Intervalos de actualización elegibles en Ajustes (segundos). No bajes de 30 s:
+// la API gratuita de CoinGecko limita el número de peticiones por minuto.
+static const uint16_t REFRESH_OPTS_S[]   = {30, 60, 120, 300, 600, 900};
+static const int      NUM_REFRESH_OPTS   = sizeof(REFRESH_OPTS_S) / sizeof(REFRESH_OPTS_S[0]);
+static const int      REFRESH_DEFAULT    = 1;       // 60 s
 static const uint32_t RETRY_MS           = 15000;   // reintento si falla
 static const uint32_t ROTATE_MS          = 8000;    // cambio automático de moneda
 static const uint32_t CONNECT_TIMEOUT_MS = 20000;
@@ -92,7 +96,14 @@ static WebServer web(80);
 static int    coinSel[3] = {0, 1, 2};
 static int    fiatIdx    = 0;
 static bool   autoRotate = true;
+static int    refreshIdx = REFRESH_DEFAULT;
 static String savedSsid, savedPass;
+
+static uint32_t refreshMs() { return (uint32_t)REFRESH_OPTS_S[refreshIdx] * 1000UL; }
+static String refreshLabel() {
+  uint16_t s = REFRESH_OPTS_S[refreshIdx];
+  return s < 60 ? String(s) + " s" : String(s / 60) + " min";
+}
 
 struct Quote { double price = 0; double change = 0; bool valid = false; };
 static Quote    quotes[3];
@@ -229,6 +240,8 @@ static void loadSettings() {
   fiatIdx    = prefs.getUChar("fiat", 0);
   if (fiatIdx >= NUM_FIATS) fiatIdx = 0;
   autoRotate = prefs.getBool("rot", true);
+  refreshIdx = prefs.getUChar("ref", REFRESH_DEFAULT);
+  if (refreshIdx >= NUM_REFRESH_OPTS) refreshIdx = REFRESH_DEFAULT;
 }
 
 static void saveCoins() {
@@ -338,18 +351,20 @@ static void drawMain() {
 static void gotoMain() { screen = SCR_MAIN; lastRotate = millis(); needRedraw = true; }
 
 // --- Menú de ajustes ---
-static const Rect M_COINS{40, 60, 160, 36};
-static const Rect M_WIFI {40, 102, 160, 36};
-static const Rect M_ROT  {40, 144, 160, 36};
-static const Rect M_BACK {70, 188, 100, 32};
+static const Rect M_COINS{40, 46, 160, 32};
+static const Rect M_WIFI {40, 84, 160, 32};
+static const Rect M_ROT  {40, 122, 160, 32};
+static const Rect M_REF  {40, 160, 160, 32};
+static const Rect M_BACK {78, 198, 84, 26};
 
 static void drawMenu() {
   beginFrame();
-  text("Ajustes", 120, 34, &fonts::FreeSansBold12pt7b, C_FG);
+  text("Ajustes", 120, 26, &fonts::FreeSansBold9pt7b, C_FG);
   button(M_COINS, "Monedas");
   String w = (WiFi.status() == WL_CONNECTED) ? WiFi.SSID() : String("sin conectar");
   button(M_WIFI, fitText("WiFi: " + w, 148, &fonts::FreeSans9pt7b));
   button(M_ROT, autoRotate ? "Auto-rotar: SI" : "Auto-rotar: NO");
+  button(M_REF, "Actualizar: " + refreshLabel());
   button(M_BACK, "Volver", C_ACC, C_BG);
   endFrame();
 }
@@ -668,10 +683,16 @@ static void onTap(int x, int y) {
       break;
 
     case SCR_MENU:
-      if (M_COINS.hit(x, y))     { screen = SCR_COINS; needRedraw = true; }
-      else if (M_WIFI.hit(x, y)) enterWifiList();
-      else if (M_ROT.hit(x, y))  { autoRotate = !autoRotate; prefs.putBool("rot", autoRotate); needRedraw = true; }
-      else if (M_BACK.hit(x, y)) gotoMain();
+      if (M_COINS.hit(x, y, 2))     { screen = SCR_COINS; needRedraw = true; }
+      else if (M_WIFI.hit(x, y, 2)) enterWifiList();
+      else if (M_ROT.hit(x, y, 2))  { autoRotate = !autoRotate; prefs.putBool("rot", autoRotate); needRedraw = true; }
+      else if (M_REF.hit(x, y, 2)) {
+        refreshIdx = (refreshIdx + 1) % NUM_REFRESH_OPTS;
+        prefs.putUChar("ref", refreshIdx);
+        nextFetchAt = millis() + refreshMs();
+        needRedraw = true;
+      }
+      else if (M_BACK.hit(x, y, 2)) gotoMain();
       break;
 
     case SCR_COINS:
@@ -822,7 +843,7 @@ void loop() {
   if (screen == SCR_MAIN) {
     if (conn && (int32_t)(now - nextFetchAt) >= 0 && !tch.down) {
       bool ok = fetchPrices();
-      nextFetchAt = millis() + (ok ? REFRESH_MS : RETRY_MS);
+      nextFetchAt = millis() + (ok ? refreshMs() : RETRY_MS);
       needRedraw = true;
     }
     if (autoRotate && now - lastRotate > ROTATE_MS && !tch.down) nextCoin(1);

@@ -64,6 +64,7 @@ Las librerías (LovyanGFX y ArduinoJson) se descargan solas.
   - **Unir** conecta. Si la conexión funciona, la red se guarda.
 - **Config. desde movil** (primera opción de la lista): el ticker crea la red `CryptoTicker`. Conéctate a ella con el móvil, abre `192.168.4.1` y escribe la red y la clave con el teclado del teléfono. Es más cómodo para claves largas.
 - **Auto-rotar**: cambia de moneda sola cada 8 s.
+- **Actualizar**: cada cuánto se piden los precios. Tócalo para ir cambiando entre 30 s, 1, 2, 5, 10 y 15 min (por defecto 1 min). Si una petición falla, reintenta a los 15 s.
 
 Todo se guarda en la memoria flash, así que se conserva aunque se apague el ticker. La primera vez que arranca, abre directamente la lista de redes.
 
@@ -72,7 +73,7 @@ Todo se guarda en la memoria flash, así que se conserva aunque se apague el tic
 En `src/main.cpp`:
 - `COINS[]`: monedas disponibles. Usa el *id* de CoinGecko, que aparece en la URL de cada moneda: `coingecko.com/es/monedas/<id>`.
 - `FIATS[]`: divisas disponibles.
-- `REFRESH_MS`: cada cuánto se actualizan los precios. Por defecto 60 s; no lo bajes mucho porque la API gratuita tiene límite de peticiones.
+- `REFRESH_OPTS_S[]`: intervalos de actualización que se ofrecen en Ajustes. No bajes de 30 s, porque la API gratuita tiene límite de peticiones.
 - `LCD_ROTATION` en `board.h`: si la imagen sale girada.
 
 ## Problemas comunes
